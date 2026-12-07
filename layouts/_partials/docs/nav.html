@@ -1,0 +1,15 @@
+{{- $package := .package }}
+{{- $version := .version }}
+{{- $page := .page }}
+<nav class="docs-nav__list" aria-label="Pages of {{ $package.title }}">
+  {{- range $version.sections }}
+  {{- with .title }}
+  <p class="docs-nav__group">{{ . }}</p>
+  {{- end }}
+  <ul>
+    {{- range .pages }}
+    <li><a href="{{ printf "/%s/%s/%s.html" $package.name $version.name .page | relURL }}"{{ if eq .page $page }} aria-current="page"{{ end }}>{{ if eq .page "index" }}Introduction{{ else }}{{ .title }}{{ end }}</a></li>
+    {{- end }}
+  </ul>
+  {{- end }}
+</nav>

@@ -1,0 +1,34 @@
+{{- define "main" }}
+{{- $docs := hugo.Data.docs }}
+<section class="docs-home">
+  <div class="container">
+    <div class="docs-home__intro">
+      <p class="eyebrow">Documentation</p>
+      <h1 class="h2">Build on Vivace</h1>
+      <p class="lead">The documentation of every Vivace package, for each release and for the development version.</p>
+      <div class="docs-search docs-search--home" data-docs-search data-scope="current"></div>
+    </div>
+
+    {{- range $docs.groups }}
+    {{- $label := .label }}
+    {{- with where $docs.packages "group" .key }}
+    <h2 class="docs-home__group">{{ $label }}</h2>
+    <div class="docs-cards">
+      {{- range . }}
+      {{- $package := . }}
+      <article class="docs-card">
+        <h3><a href="{{ printf "/%s/%s/index.html" .name .default | relURL }}">{{ .title }}</a></h3>
+        <p>{{ .description }}</p>
+        <p class="docs-card__versions">
+          {{- range .versions }}
+          <a class="chip{{ if eq .name $package.default }} chip--current{{ end }}" href="{{ printf "/%s/%s/index.html" $package.name .name | relURL }}">{{ .label }}</a>
+          {{- end }}
+        </p>
+      </article>
+      {{- end }}
+    </div>
+    {{- end }}
+    {{- end }}
+  </div>
+</section>
+{{- end }}

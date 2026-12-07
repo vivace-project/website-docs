@@ -1,0 +1,176 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Vivace project.
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+/*
+ * Renders the documentation of every package and version in docs.yaml with Symfony's docs-builder (the tool behind
+ * symfony.com/bundles) into var/render/<package>/<version>/: one .fjson file per page with its HTML and table of
+ * contents, plus meta.json with the ref and the commit.
+ *
+ * A release tag never changes, so it is rendered once and kept; a branch is rendered again when its commit changed.
+ * Versions whose ref is gone (a deleted branch) are removed. docs.local.yaml (not committed) can replace the source of
+ * a package with another repository, for a preview of documentation that is not pushed yet.
+ *
+ *   bin/render              all packages
+ *   bin/render audit-bundle one package
+ */
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Symfony\Component\Yaml\Yaml;
+
+$root = dirname(__DIR__);
+$config = Yaml::parseFile($root.'/docs.yaml');
+$local = is_file($root.'/docs.local.yaml') ? (Yaml::parseFile($root.'/docs.local.yaml')['sources'] ?? []) : [];
+$only = $argv[1] ?? null;
+
+foreach ($config['packages'] as $name => $package) {
+    if (null !== $only && $only !== $name) {
+        continue;
+    }
+
+    $mirror = mirror($root, $name, $local[$name] ?? $package['source']);
+    $versions = versions($mirror);
+    $target = "$root/var/render/$name";
+
+    foreach ($versions as $version => [$kind, $ref, $commit]) {
+        $out = "$target/$version";
+        $meta = is_file("$out/meta.json") ? json_decode((string) file_get_contents("$out/meta.json"), true) : null;
+        if (is_array($meta) && $meta['commit'] === $commit) {
+            printf("%-22s %-8s unchanged (%s)\n", $name, $version, substr($commit, 0, 7));
+            continue;
+        }
+
+        // a release from before the documentation moved into the repository has none
+        exec(sprintf('git --git-dir=%s cat-file -e %s 2>/dev/null', escapeshellarg($mirror), escapeshellarg("$commit:{$package['path']}/index.rst")), $output, $missing);
+        if (0 !== $missing) {
+            printf("%-22s %-8s no documentation at %s\n", $name, $version, $ref);
+            continue;
+        }
+
+        $tmp = "$root/var/tmp/$name-$version";
+        remove($tmp);
+        mkdir($tmp, 0777, true);
+        run(sprintf('git --git-dir=%s archive %s %s | tar -x -C %s', escapeshellarg($mirror), escapeshellarg($commit), escapeshellarg($package['path']), escapeshellarg($tmp)));
+        $source = "$tmp/{$package['path']}";
+
+        remove($out);
+        mkdir($out, 0777, true);
+        run(sprintf(
+            '%s build:docs %s %s --output-json --no-theme --disable-cache --symfony-version=7.4 --save-errors=%s >%s 2>&1',
+            escapeshellarg($root.'/vendor/bin/docs-builder'),
+            escapeshellarg($source),
+            escapeshellarg("$out/html"),
+            escapeshellarg("$out/errors.txt"),
+            escapeshellarg("$out/build.log"),
+        ));
+
+        // the pages as JSON, with the path of their source file
+        $pages = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$out/html", FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if ('fjson' === $file->getExtension()) {
+                $relative = substr($file->getPathname(), strlen("$out/html/"), -strlen('.fjson'));
+                $pages[] = $relative;
+                @mkdir(dirname("$out/pages/$relative"), 0777, true);
+                rename($file->getPathname(), "$out/pages/$relative.json");
+            }
+        }
+        remove("$out/html");
+        sort($pages);
+
+        file_put_contents("$out/meta.json", json_encode([
+            'package' => $name,
+            'version' => $version,
+            'kind' => $kind,
+            'ref' => $ref,
+            'commit' => $commit,
+            'pages' => $pages,
+            'warnings' => is_file("$out/errors.txt") ? trim((string) file_get_contents("$out/errors.txt")) : '',
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+        remove($tmp);
+
+        printf("%-22s %-8s rendered %d pages from %s (%s)\n", $name, $version, count($pages), $ref, substr($commit, 0, 7));
+    }
+
+    // versions whose ref is gone
+    foreach (glob("$target/*", GLOB_ONLYDIR) ?: [] as $dir) {
+        if (!isset($versions[basename($dir)])) {
+            remove($dir);
+            printf("%-22s %-8s removed\n", $name, basename($dir));
+        }
+    }
+}
+
+/**
+ * A bare mirror of the repository in var/git/, fetched anew; cloned again when the source changed.
+ */
+function mirror(string $root, string $name, string $source): string
+{
+    $mirror = "$root/var/git/$name.git";
+    $url = preg_match('~^(https?|git|ssh)://|^git@|^/~', $source) ? $source : $root.'/'.$source;
+
+    if (is_dir($mirror) && $url !== run(sprintf('git --git-dir=%s config remote.origin.url', escapeshellarg($mirror)))) {
+        remove($mirror);
+    }
+    if (!is_dir($mirror)) {
+        @mkdir(dirname($mirror), 0777, true);
+        run(sprintf('git clone --quiet --mirror %s %s', escapeshellarg($url), escapeshellarg($mirror)));
+    } else {
+        run(sprintf('git --git-dir=%s remote update --prune >/dev/null', escapeshellarg($mirror)));
+    }
+
+    return $mirror;
+}
+
+/**
+ * The versions of a repository: main as "latest", maintenance branches, release tags.
+ *
+ * @return array<string, array{string, string, string}> version => [kind, ref, commit]
+ */
+function versions(string $mirror): array
+{
+    $versions = [];
+    $refs = explode("\n", trim(run(sprintf("git --git-dir=%s for-each-ref --format='%%(refname) %%(objectname) %%(*objectname)' refs/heads refs/tags", escapeshellarg($mirror)))));
+
+    foreach ($refs as $line) {
+        [$ref, $object, $peeled] = array_pad(explode(' ', $line), 3, '');
+        $commit = '' !== $peeled ? $peeled : $object; // an annotated tag points to its commit
+
+        if ('refs/heads/main' === $ref) {
+            $versions['latest'] = ['branch', 'main', $commit];
+        } elseif (preg_match('~^refs/heads/(\d+\.(?:x|\d+))$~', $ref, $match)) {
+            $versions[$match[1]] = ['branch', $match[1], $commit];
+        } elseif (preg_match('~^refs/tags/(v?(\d+\.\d+\.\d+))$~', $ref, $match)) {
+            $versions[$match[2]] = ['tag', $match[1], $commit];
+        }
+    }
+
+    return $versions;
+}
+
+function run(string $command): string
+{
+    exec($command, $output, $code);
+    if (0 !== $code) {
+        fwrite(STDERR, "Failed ($code): $command\n".implode("\n", $output)."\n");
+        exit(1);
+    }
+
+    return implode("\n", $output);
+}
+
+function remove(string $path): void
+{
+    if (is_dir($path)) {
+        exec(sprintf('rm -rf %s', escapeshellarg($path)));
+    }
+}

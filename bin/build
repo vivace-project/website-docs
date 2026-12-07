@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Builds the documentation site into public/: renders the documentation of every package and version (bin/render,
+# releases only once), turns it into Hugo content (bin/assemble), builds the site with Hugo and the search index
+# with Pagefind. public/ is plain static HTML, for any static hosting.
+#
+#   bin/build                                    for https://docs.vivace-project.org/
+#   BASE_URL=http://127.0.0.1:8000/ bin/build    for a local preview: php -S 127.0.0.1:8000 -t public
+#   HUGO=/path/to/hugo bin/build
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+hugo="${HUGO:-hugo}"
+pagefind_version=1.5.2
+
+bin/render
+bin/assemble
+rm -rf public
+"$hugo" --minify --gc --logLevel warn ${BASE_URL:+--baseURL "$BASE_URL"}
+npx --yes "pagefind@$pagefind_version" --site public --quiet
+echo "public/: $(find public -name '*.html' | wc -l) pages"

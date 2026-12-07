@@ -1,0 +1,40 @@
+{{- /* Package and version switch: plain links, built for every page on every run, so they need no script */ -}}
+{{- $package := .package }}
+{{- $version := .version }}
+{{- $page := .page }}
+<div class="pickers">
+  <details class="picker" data-picker>
+    <summary class="picker__button">
+      <span class="picker__label">Package</span>
+      <span class="picker__value">{{ $package.title }}</span>
+    </summary>
+    <div class="picker__menu">
+      {{- range .docs.groups }}
+      {{- $label := .label }}
+      {{- with where $.docs.packages "group" .key }}
+      <p class="picker__group">{{ $label }}</p>
+      <ul>
+        {{- range . }}
+        <li><a href="{{ printf "/%s/%s/index.html" .name .default | relURL }}"{{ if eq .name $package.name }} aria-current="true"{{ end }}>{{ .title }}</a></li>
+        {{- end }}
+      </ul>
+      {{- end }}
+      {{- end }}
+    </div>
+  </details>
+
+  <details class="picker" data-picker>
+    <summary class="picker__button">
+      <span class="picker__label">Version</span>
+      <span class="picker__value">{{ $version.label }}</span>
+    </summary>
+    <div class="picker__menu">
+      <ul>
+        {{- range $package.versions }}
+        {{- $target := cond (isset .pages $page) $page "index" }}
+        <li><a href="{{ printf "/%s/%s/%s.html" $package.name .name $target | relURL }}"{{ if eq .name $version.name }} aria-current="true"{{ end }}>{{ .label }}</a></li>
+        {{- end }}
+      </ul>
+    </div>
+  </details>
+</div>

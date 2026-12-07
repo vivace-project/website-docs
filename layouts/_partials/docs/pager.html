@@ -1,0 +1,19 @@
+{{- $package := .package }}
+{{- $version := .version }}
+{{- $page := .page }}
+{{- $previous := false }}
+{{- $next := false }}
+{{- $found := false }}
+{{- range $version.nav }}
+  {{- if and $found (not $next) }}{{ $next = . }}{{ end }}
+  {{- if eq .page $page }}{{ $found = true }}{{ end }}
+  {{- if not $found }}{{ $previous = . }}{{ end }}
+{{- end }}
+<nav class="docs-pager" aria-label="Previous and next page" data-pagefind-ignore>
+  {{- with $previous }}
+  <a class="docs-pager__link" href="{{ printf "/%s/%s/%s.html" $package.name $version.name .page | relURL }}"><span>Previous</span>{{ if eq .page "index" }}Introduction{{ else }}{{ .title }}{{ end }}</a>
+  {{- end }}
+  {{- with $next }}
+  <a class="docs-pager__link docs-pager__link--next" href="{{ printf "/%s/%s/%s.html" $package.name $version.name .page | relURL }}"><span>Next</span>{{ .title }}</a>
+  {{- end }}
+</nav>

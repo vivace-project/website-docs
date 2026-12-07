@@ -1,0 +1,42 @@
+baseURL = "https://docs.vivace-project.org/"
+locale = "en"
+title = "Vivace Documentation"
+# the theme of vivace-project/website, checked out next to this repository, so that both sites look the same
+themesDir = "../website/themes"
+theme = "vivace"
+enableRobotsTXT = true
+disableKinds = ["taxonomy", "term", "RSS"]
+
+[params]
+  tagline = "Documentation"
+  description = "The documentation of Vivace, an open ecosystem of Symfony bundles for long-lived business applications."
+  github = "https://github.com/vivace-project"
+  footerText = "Built to evolve."
+  footerOrigin = "Initiated by [Byteworks GmbH](https://byteworks.ch)."
+
+[menus]
+  [[menus.main]]
+    name = "Packages"
+    url = "/"
+    weight = 10
+  [[menus.main]]
+    name = "Website"
+    url = "https://vivace-project.org/"
+    weight = 20
+
+  [[menus.footer]]
+    name = "Website"
+    url = "https://vivace-project.org/"
+    weight = 10
+  [[menus.footer]]
+    name = "GitHub"
+    url = "https://github.com/vivace-project"
+    weight = 20
+  [[menus.footer]]
+    name = "Contributing"
+    url = "https://github.com/vivace-project/core/blob/main/CONTRIBUTING.md"
+    weight = 30
+
+# The pages are HTML from bin/assemble (Symfony's docs-builder), which Hugo takes only when allowed.
+[security]
+  allowContent = ['^text/html$']

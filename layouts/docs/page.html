@@ -1,0 +1,46 @@
+{{- define "main" }}
+{{- $docs := hugo.Data.docs }}
+{{- $package := index (where $docs.packages "name" .Params.package) 0 }}
+{{- $version := index (where $package.versions "name" .Params.version) 0 }}
+{{- $context := dict "docs" $docs "package" $package "version" $version "page" .Params.page }}
+<div class="docs">
+  <aside class="docs-side" aria-label="Documentation navigation">
+    {{ partial "docs/pickers.html" $context }}
+    <details class="docs-nav" open data-docs-nav>
+      <summary class="docs-nav__toggle">Contents</summary>
+      {{ partial "docs/nav.html" $context }}
+    </details>
+  </aside>
+
+  <article class="docs-main" data-pagefind-body>
+    <div class="docs-search docs-search--page" data-docs-search data-package="{{ $package.name }}" data-version="{{ $version.name }}" data-label="{{ $package.title }} {{ $version.name }}" data-pagefind-ignore></div>
+    <span hidden data-pagefind-filter="package">{{ $package.name }}</span>
+    <span hidden data-pagefind-filter="version">{{ $version.name }}</span>
+    {{- if eq $version.name $package.default }}<span hidden data-pagefind-filter="current">yes</span>{{ end }}
+    <span hidden data-pagefind-meta="package">{{ $package.title }} {{ $version.label }}</span>
+    {{ partial "docs/banner.html" $context }}
+    <div class="prose docs-prose">
+      {{ .Content }}
+    </div>
+    {{ partial "docs/pager.html" $context }}
+    <p class="docs-source" data-pagefind-ignore>
+      <a href="{{ .Params.source }}"{{ with partial "external.html" .Params.source }} target="_blank" rel="noopener"{{ end }}>{{ if .Params.editable }}Edit this page on GitHub{{ else }}View the source of this page{{ end }}</a>
+    </p>
+  </article>
+
+  <aside class="docs-toc" aria-label="On this page">
+    {{- with .Params.toc }}
+    <p class="docs-toc__title">On this page</p>
+    <ul>
+      {{- range . }}
+      <li><a href="#{{ .anchor }}">{{ .title }}</a>
+        {{- with .children }}
+        <ul>{{ range . }}<li><a href="#{{ .anchor }}">{{ .title }}</a></li>{{ end }}</ul>
+        {{- end }}
+      </li>
+      {{- end }}
+    </ul>
+    {{- end }}
+  </aside>
+</div>
+{{- end }}

@@ -1,0 +1,200 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the Vivace project.
+ *
+ * For the full copyright and license information, please view
+ * the LICENSE file that was distributed with this source code.
+ */
+
+/*
+ * Turns the rendered documentation in var/render/ into the content of the Hugo site:
+ *
+ *   content/<package>/<version>/*.html  one page per documentation page, with its HTML and front matter
+ *   content/<package>/_index.html       /<package>/ redirects to the default version
+ *   data/docs.json                      packages, versions and pages, for the selectors and the navigation
+ *
+ * Hugo builds every page of every version again on each run, so the selectors of an old release also show the
+ * versions added since. Rendering (bin/render) is the slow step, this one takes a second.
+ */
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Symfony\Component\Yaml\Yaml;
+
+$root = dirname(__DIR__);
+$config = Yaml::parseFile($root.'/docs.yaml');
+
+exec(sprintf('rm -rf %s', escapeshellarg("$root/content")));
+@mkdir("$root/data", 0777, true);
+
+// a list, so that the templates keep the order of docs.yaml
+$data = ['groups' => array_map(static fn (string $key, string $label): array => ['key' => $key, 'label' => $label], array_keys($config['groups']), $config['groups']), 'packages' => []];
+
+foreach ($config['packages'] as $name => $package) {
+    $versions = [];
+    foreach (glob("$root/var/render/$name/*/meta.json") ?: [] as $file) {
+        $meta = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        $versions[$meta['version']] = $meta;
+    }
+    if ([] === $versions) {
+        continue;
+    }
+
+    // latest first, then maintenance branches and releases, the newest first
+    uksort($versions, static function (string $a, string $b): int {
+        if ('latest' === $a || 'latest' === $b) {
+            return 'latest' === $a ? -1 : 1;
+        }
+
+        return version_compare(str_replace('x', '999999', $b), str_replace('x', '999999', $a));
+    });
+    $releases = array_keys(array_filter($versions, static fn (array $meta): bool => 'tag' === $meta['kind']));
+    $stable = $releases[0] ?? null;
+    $default = $stable ?? array_key_first($versions);
+
+    $entry = [
+        'name' => $name,
+        'title' => $package['title'],
+        'group' => $package['group'],
+        'description' => $package['description'] ?? '',
+        'repository' => $package['repository'],
+        'stable' => $stable,
+        'default' => $default,
+        'versions' => [],
+    ];
+
+    foreach ($versions as $version => $meta) {
+        $pages = [];
+        foreach ($meta['pages'] as $page) {
+            $json = json_decode((string) file_get_contents("$root/var/render/$name/$version/pages/$page.json"), true, flags: JSON_THROW_ON_ERROR);
+            $pages[$page] = ['title' => clean($json['title'] ?? $page), 'json' => $json];
+        }
+
+        $entry['versions'][] = [
+            'name' => $version,
+            'label' => match (true) {
+                'latest' === $version => 'latest (main)',
+                $version === $stable => "$version (stable)",
+                default => $version,
+            },
+            'kind' => $meta['kind'],
+            'ref' => $meta['ref'],
+            'commit' => $meta['commit'],
+            'pages' => array_map(static fn (array $page): string => $page['title'], $pages),
+            'sections' => $sections = sections($pages),
+            'nav' => array_merge(...array_column($sections, 'pages')),
+        ];
+
+        foreach ($pages as $page => ['title' => $title, 'json' => $json]) {
+            $url = "/$name/$version/$page.html";
+            $front = [
+                'title' => $title,
+                'type' => 'docs',
+                'url' => $url,
+                'package' => $name,
+                'version' => $version,
+                'page' => $page,
+                'toc' => toc($json['toc'] ?? []),
+                'source' => sprintf('%s/blob/%s/%s/%s.rst', $package['repository'], $meta['ref'], $package['path'], $page),
+                'editable' => 'branch' === $meta['kind'],
+            ];
+            if ($version === $stable) {
+                // /<package>/stable/... always shows the newest release
+                $front['aliases'] = ["/$name/stable/$page.html"];
+            } elseif (null !== $stable) {
+                $front['canonical'] = isset($versions[$stable]) && in_array($page, $versions[$stable]['pages'], true)
+                    ? "/$name/$stable/$page.html" : "/$name/$stable/index.html";
+            }
+
+            // "page-" because Hugo would take a file named index.html as a page bundle; the URL is in the front matter
+            $file = "$root/content/$name/$version/page-".str_replace('/', '--', $page).'.html';
+            @mkdir(dirname($file), 0777, true);
+            file_put_contents($file, "---\n".Yaml::dump($front, 4, 2, Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK)."---\n".body($json['body'] ?? ''));
+        }
+    }
+
+    // /<package>/ goes to the default version
+    file_put_contents("$root/content/$name/_index.html", "---\n".Yaml::dump([
+        'title' => $package['title'],
+        'layout' => 'redirect',
+        'target' => "/$name/$default/index.html",
+    ])."---\n");
+
+    $data['packages'][] = $entry;
+}
+
+file_put_contents("$root/data/docs.json", json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+printf("%d packages, %d versions\n", count($data['packages']), array_sum(array_map(static fn (array $p): int => count($p['versions']), $data['packages'])));
+
+/**
+ * The pages of the sidebar in the order and the groups of the "Table of Contents" of the index: its sub-headings
+ * become the groups. The index comes first, pages it does not list come last.
+ *
+ * @param array<string, array{title: string, json: array<string, mixed>}> $pages
+ *
+ * @return list<array{title: string, pages: list<array{page: string, title: string}>}>
+ */
+function sections(array $pages): array
+{
+    $sections = [['title' => '', 'pages' => ['index']]];
+    $listed = ['index'];
+    $body = $pages['index']['json']['body'] ?? '';
+    if (false !== $start = strpos($body, 'id="table-of-contents"')) {
+        $end = strpos($body, '<h2', $start);
+        $toc = false === $end ? substr($body, $start) : substr($body, $start, $end - $start);
+        preg_match_all('~<h3[^>]*>(.*?)</h3>|href="([^"#:]+)\.html"~s', $toc, $matches, PREG_SET_ORDER);
+        foreach ($matches as $match) {
+            $page = $match[2] ?? '';
+            if ('' === $page) {
+                $sections[] = ['title' => clean($match[1]), 'pages' => []];
+            } elseif (isset($pages[$page]) && !in_array($page, $listed, true)) {
+                $sections[array_key_last($sections)]['pages'][] = $page;
+                $listed[] = $page;
+            }
+        }
+    }
+    $rest = array_values(array_diff(array_keys($pages), $listed));
+    if ([] !== $rest) {
+        if (1 === count($sections)) {
+            array_push($sections[0]['pages'], ...$rest);
+        } else {
+            $sections[] = ['title' => 'More', 'pages' => $rest];
+        }
+    }
+
+    return array_values(array_map(
+        static fn (array $section): array => ['title' => $section['title'], 'pages' => array_map(static fn (string $page): array => ['page' => $page, 'title' => $pages[$page]['title']], $section['pages'])],
+        array_filter($sections, static fn (array $section): bool => [] !== $section['pages']),
+    ));
+}
+
+/**
+ * @param list<array<string, mixed>> $entries
+ *
+ * @return list<array{title: string, anchor: string, children: list<array{title: string, anchor: string}>}>
+ */
+function toc(array $entries): array
+{
+    return array_map(static fn (array $entry): array => [
+        'title' => clean((string) $entry['title']),
+        'anchor' => (string) $entry['fragment'],
+        'children' => array_map(static fn (array $child): array => ['title' => clean((string) $child['title']), 'anchor' => (string) $child['fragment']], $entry['children'] ?? []),
+    ], $entries);
+}
+
+/**
+ * The page's HTML as the builder writes it, without the indentation of its template.
+ */
+function body(string $html): string
+{
+    return trim($html)."\n";
+}
+
+function clean(string $title): string
+{
+    return trim(preg_replace('~\s+~u', ' ', str_replace('¶', '', html_entity_decode(strip_tags($title)))));
+}

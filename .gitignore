@@ -1,0 +1,8 @@
+/vendor/
+/var/
+/public/
+/resources/
+/content/
+/data/docs.json
+/docs.local.yaml
+/.hugo_build.lock

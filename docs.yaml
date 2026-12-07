@@ -1,0 +1,108 @@
+# The packages of the documentation site and where their documentation comes from.
+#
+# Every package is a git repository with its documentation in reStructuredText below
+# "path". bin/render renders these refs of it:
+#   - the branch main as the version "latest",
+#   - maintenance branches (1.x, 2.0, ...) under their name,
+#   - release tags (v1.2.0 or 1.2.0) as "1.2.0",
+# and skips a ref whose "path" has no index.rst (a release from before the
+# documentation moved into the repository). The newest release is "stable".
+#
+# "source" is the git repository bin/render clones, "repository" its web address for
+# the links to the source of a page. The core packages come from their split
+# repositories, which carry the same branches and tags as core. A local
+# docs.local.yaml (not committed) can replace sources for a preview:
+#
+#   sources:
+#     audit-bundle: ../audit-bundle
+
+groups:
+  core: Vivace Core
+  bundles: Bundles
+  tools: Libraries and tools
+
+packages:
+  admin-bundle:
+    title: VivaceAdminBundle
+    group: core
+    description: 'Admin framework for Symfony: extensible administration interfaces for your models.'
+    repository: https://github.com/vivace-project/admin-bundle
+    source: https://github.com/vivace-project/admin-bundle.git
+    path: doc
+  admin-orm-bundle:
+    title: VivaceAdminORMBundle
+    group: core
+    description: Doctrine ORM integration for the Vivace admin.
+    repository: https://github.com/vivace-project/admin-orm-bundle
+    source: https://github.com/vivace-project/admin-orm-bundle.git
+    path: doc
+  block-bundle:
+    title: VivaceBlockBundle
+    group: core
+    description: Block infrastructure for Symfony applications, used by the Vivace admin.
+    repository: https://github.com/vivace-project/block-bundle
+    source: https://github.com/vivace-project/block-bundle.git
+    path: doc
+  exporter:
+    title: Vivace Exporter
+    group: core
+    description: Exports data as CSV, JSON, XML, XLS, XLSX or sitemap, with Symfony integration.
+    repository: https://github.com/vivace-project/exporter
+    source: https://github.com/vivace-project/exporter.git
+    path: doc
+  form-extensions:
+    title: Vivace Form Extensions
+    group: core
+    description: Symfony form types and extensions used by the Vivace admin.
+    repository: https://github.com/vivace-project/form-extensions
+    source: https://github.com/vivace-project/form-extensions.git
+    path: doc
+  twig-extensions:
+    title: Vivace Twig Extensions
+    group: core
+    description: Twig extensions used by the Vivace admin.
+    repository: https://github.com/vivace-project/twig-extensions
+    source: https://github.com/vivace-project/twig-extensions.git
+    path: doc
+  adminlte-theme-bundle:
+    title: VivaceAdminlteThemeBundle
+    group: bundles
+    description: AdminLTE 4 theme (Bootstrap 5, no jQuery) for the Vivace admin.
+    repository: https://github.com/vivace-project/adminlte-theme-bundle
+    source: https://github.com/vivace-project/adminlte-theme-bundle.git
+    path: doc
+  admin-lock-bundle:
+    title: VivaceAdminLockBundle
+    group: bundles
+    description: Locks a record in the Vivace admin while someone has its edit page open.
+    repository: https://github.com/vivace-project/admin-lock-bundle
+    source: https://github.com/vivace-project/admin-lock-bundle.git
+    path: doc
+  audit-bundle:
+    title: VivaceAuditBundle
+    group: bundles
+    description: Audit trail of Doctrine entity changes, with the history of each record in the Vivace admin.
+    repository: https://github.com/vivace-project/audit-bundle
+    source: https://github.com/vivace-project/audit-bundle.git
+    path: doc
+  feature-flag-bundle:
+    title: VivaceFeatureFlagBundle
+    group: bundles
+    description: Lean feature flags for Symfony.
+    repository: https://github.com/vivace-project/feature-flag-bundle
+    source: https://github.com/vivace-project/feature-flag-bundle.git
+    path: doc
+  html-min:
+    title: HtmlMin
+    group: tools
+    description: Safe HTML minification for PHP.
+    repository: https://github.com/vivace-project/html-min
+    source: https://github.com/vivace-project/html-min.git
+    path: doc
+  migrator:
+    title: Vivace Migrator
+    group: tools
+    description: Moves a Symfony application from Sonata to Vivace.
+    repository: https://github.com/vivace-project/migrator
+    source: https://github.com/vivace-project/migrator.git
+    path: doc

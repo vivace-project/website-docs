@@ -1,0 +1,15 @@
+{
+    "name": "vivace-project/website-docs",
+    "description": "The documentation site of Vivace: renders the documentation of every package and version with Symfony's docs-builder and builds the site with Hugo",
+    "license": "MIT",
+    "type": "project",
+    "homepage": "https://docs.vivace-project.org/",
+    "require": {
+        "php": ">=8.4",
+        "symfony-tools/docs-builder": "^1.0",
+        "symfony/yaml": "^7.4 || ^8.0"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

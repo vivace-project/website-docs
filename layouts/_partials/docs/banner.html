@@ -1,0 +1,19 @@
+{{- /* Which version this is, when it is not the newest release */ -}}
+{{- $package := .package }}
+{{- $version := .version }}
+{{- $stable := $package.stable }}
+{{- if ne $version.name $stable }}
+{{- $target := "index" }}
+{{- with $stable }}{{ with index (where $package.versions "name" .) 0 }}{{ if isset .pages $.page }}{{ $target = $.page }}{{ end }}{{ end }}{{ end }}
+<div class="docs-banner" role="note" data-pagefind-ignore>
+  {{- if not $stable }}
+  This is the documentation of the development version (branch <code>{{ $version.ref }}</code>); there is no release yet.
+  {{- else if eq $version.name "latest" }}
+  You are reading the documentation of the development version (branch <code>{{ $version.ref }}</code>).
+  The current release is <a href="{{ printf "/%s/%s/%s.html" $package.name $stable $target | relURL }}">{{ $stable }}</a>.
+  {{- else }}
+  You are reading the documentation of {{ $package.title }} {{ $version.name }}.
+  The current release is <a href="{{ printf "/%s/%s/%s.html" $package.name $stable $target | relURL }}">{{ $stable }}</a>.
+  {{- end }}
+</div>
+{{- end }}
