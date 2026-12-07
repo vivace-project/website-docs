@@ -8,7 +8,7 @@ enableRobotsTXT = true
 disableKinds = ["taxonomy", "term", "RSS"]
 
 [params]
-  tagline = "Documentation"
+  tagline = "Every package, every release"
   description = "The documentation of Vivace, an open ecosystem of Symfony bundles for long-lived business applications."
   github = "https://github.com/vivace-project"
   footerText = "Built to evolve."
