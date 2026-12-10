@@ -19,7 +19,7 @@ go there; this repository only builds the site.
 3. Hugo builds every page of every version on each run, so the package and version menus of an old release also
    list the versions released after it, and they work without JavaScript. Pagefind adds the search index.
 
-`bin/build` runs the three steps. All twelve packages with two versions each (286 pages) render in about ten seconds
+`bin/build` runs the three steps. All thirteen packages with two versions each (296 pages) render in about ten seconds
 from scratch; a build in which nothing changed takes a second or two.
 
 URLs: `/<package>/<version>/<page>.html`, `/<package>/stable/<page>.html` for the newest release and `/<package>/`

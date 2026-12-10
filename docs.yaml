@@ -106,3 +106,10 @@ packages:
     repository: https://github.com/vivace-project/migrator
     source: https://github.com/vivace-project/migrator.git
     path: doc
+  cli:
+    title: Vivace CLI
+    group: tools
+    description: 'The command vivace for applications: development mode with local checkouts, checks, updates, migration, new projects and the demo.'
+    repository: https://github.com/vivace-project/cli
+    source: https://github.com/vivace-project/cli.git
+    path: doc
