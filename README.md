@@ -22,9 +22,10 @@ go there; this repository only builds the site.
 `bin/build` runs the three steps. All thirteen packages with two versions each (296 pages) render in about ten seconds
 from scratch; a build in which nothing changed takes a second or two.
 
-URLs: `/<package>/<version>/<page>.html`, `/<package>/stable/<page>.html` for the newest release and `/<package>/`
-for the default version (stable, or latest before the first release). Pages of a version other than stable show a
-banner that leads to the current release and name it as their canonical page.
+URLs: `/<package>/<version>/<page>.html`, `/<package>/stable/<page>.html` for the newest release (for latest before
+the first release with documentation, so links to it work from the start) and `/<package>/` for the default version
+(stable, or latest before the first release). Pages of a version other than stable show a banner that leads to the
+current release and name it as their canonical page.
 
 ## Publishing
 

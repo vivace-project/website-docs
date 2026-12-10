@@ -105,6 +105,10 @@ foreach ($config['packages'] as $name => $package) {
             if ($version === $stable) {
                 // /<package>/stable/... always shows the newest release
                 $front['aliases'] = ["/$name/stable/$page.html"];
+            } elseif (null === $stable && 'latest' === $version) {
+                // before the first release with documentation, it shows the development version, so that links to
+                // "stable" work from the start
+                $front['aliases'] = ["/$name/stable/$page.html"];
             } elseif (null !== $stable) {
                 $front['canonical'] = isset($versions[$stable]) && in_array($page, $versions[$stable]['pages'], true)
                     ? "/$name/$stable/$page.html" : "/$name/$stable/index.html";
