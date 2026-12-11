@@ -92,6 +92,13 @@ packages:
     repository: https://github.com/vivace-project/feature-flag-bundle
     source: https://github.com/vivace-project/feature-flag-bundle.git
     path: doc
+  messenger-insight-bundle:
+    title: VivaceMessengerInsightBundle
+    group: bundles
+    description: A journal of every Symfony Messenger execution, with a backend in the Vivace admin for failures, workers and schedules.
+    repository: https://github.com/vivace-project/messenger-insight-bundle
+    source: https://github.com/vivace-project/messenger-insight-bundle.git
+    path: doc
   html-min:
     title: HtmlMin
     group: tools
