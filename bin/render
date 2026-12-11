@@ -19,6 +19,11 @@ declare(strict_types=1);
  * Versions whose ref is gone (a deleted branch) are removed. docs.local.yaml (not committed) can replace the source of
  * a package with another repository, for a preview of documentation that is not pushed yet.
  *
+ * The errors of the docs-builder (an unknown directive, a reference to a page that does not exist) are printed below
+ * each version. Errors in main or a maintenance branch fail the run after every version was rendered, so the site is
+ * not built from documentation that lost content; they are fixed in the package. A release cannot change any more:
+ * its errors are only printed.
+ *
  *   bin/render              all packages
  *   bin/render audit-bundle one package
  */
@@ -31,6 +36,8 @@ $root = dirname(__DIR__);
 $config = Yaml::parseFile($root.'/docs.yaml');
 $local = is_file($root.'/docs.local.yaml') ? (Yaml::parseFile($root.'/docs.local.yaml')['sources'] ?? []) : [];
 $only = $argv[1] ?? null;
+// package => version => errors, of the branches
+$failed = [];
 
 foreach ($config['packages'] as $name => $package) {
     if (null !== $only && $only !== $name) {
@@ -45,14 +52,18 @@ foreach ($config['packages'] as $name => $package) {
         $out = "$target/$version";
         $meta = is_file("$out/meta.json") ? json_decode((string) file_get_contents("$out/meta.json"), true) : null;
         if (is_array($meta) && $meta['commit'] === $commit) {
-            printf("%-22s %-8s unchanged (%s)\n", $name, $version, substr($commit, 0, 7));
+            $errors = errors((string) ($meta['warnings'] ?? ''));
+            printf("%-24s %-8s unchanged (%s)%s\n", $name, $version, substr($commit, 0, 7), count_errors($errors));
+            if ('branch' === $kind && [] !== $errors) {
+                $failed[$name][$version] = $errors;
+            }
             continue;
         }
 
         // a release from before the documentation moved into the repository has none
         exec(sprintf('git --git-dir=%s cat-file -e %s 2>/dev/null', escapeshellarg($mirror), escapeshellarg("$commit:{$package['path']}/index.rst")), $output, $missing);
         if (0 !== $missing) {
-            printf("%-22s %-8s no documentation at %s\n", $name, $version, $ref);
+            printf("%-24s %-8s no documentation at %s\n", $name, $version, $ref);
             continue;
         }
 
@@ -98,16 +109,51 @@ foreach ($config['packages'] as $name => $package) {
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
         remove($tmp);
 
-        printf("%-22s %-8s rendered %d pages from %s (%s)\n", $name, $version, count($pages), $ref, substr($commit, 0, 7));
+        $errors = errors(is_file("$out/errors.txt") ? (string) file_get_contents("$out/errors.txt") : '');
+        printf("%-24s %-8s rendered %d pages from %s (%s)%s\n", $name, $version, count($pages), $ref, substr($commit, 0, 7), count_errors($errors));
+        foreach ($errors as $error) {
+            echo "    $error\n";
+        }
+        if ('branch' === $kind && [] !== $errors) {
+            $failed[$name][$version] = $errors;
+        }
     }
 
     // versions whose ref is gone
     foreach (glob("$target/*", GLOB_ONLYDIR) ?: [] as $dir) {
         if (!isset($versions[basename($dir)])) {
             remove($dir);
-            printf("%-22s %-8s removed\n", $name, basename($dir));
+            printf("%-24s %-8s removed\n", $name, basename($dir));
         }
     }
+}
+
+if ([] !== $failed) {
+    fwrite(STDERR, "\nThe documentation of these branches has errors; fix them in the package:\n");
+    foreach ($failed as $name => $branches) {
+        foreach ($branches as $version => $errors) {
+            fwrite(STDERR, sprintf("  %s %s: %d %s\n", $name, $version, count($errors), 1 === count($errors) ? 'error' : 'errors'));
+        }
+    }
+    exit(1);
+}
+
+/**
+ * The errors of the docs-builder, one per line, without its heading.
+ *
+ * @return list<string>
+ */
+function errors(string $text): array
+{
+    return array_values(array_filter(
+        array_map('trim', explode("\n", $text)),
+        static fn (string $line): bool => '' !== $line && !str_starts_with($line, 'Build errors from '),
+    ));
+}
+
+function count_errors(array $errors): string
+{
+    return [] === $errors ? '' : sprintf(', %d %s', count($errors), 1 === count($errors) ? 'error' : 'errors');
 }
 
 /**

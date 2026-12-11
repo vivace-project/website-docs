@@ -13,7 +13,11 @@ go there; this repository only builds the site.
    documentation of every version with [Symfony's docs-builder](https://github.com/symfony-tools/docs-builder) into
    `var/render/<package>/<version>/`. The versions are the branch `main` ("latest"), maintenance branches (`1.x`,
    `2.0`) and release tags (`v1.2.0` becomes "1.2.0"); the newest release is "stable". A version is rendered again
-   only when its commit changed, so a release is rendered once.
+   only when its commit changed, so a release is rendered once. The errors of the docs-builder, such as an unknown
+   directive or a reference to a page that does not exist, are printed below each version. Errors in `main` or a
+   maintenance branch fail the build after everything was rendered, so the site is never published from
+   documentation that lost content; they are fixed in the package. A release cannot change any more: its errors are
+   only printed.
 2. `bin/assemble` turns the rendered pages into Hugo content (`content/`) and writes `data/docs.json` with all
    packages, versions and pages.
 3. Hugo builds every page of every version on each run, so the package and version menus of an old release also
@@ -32,7 +36,8 @@ current release and name it as their canonical page.
 The workflow `.github/workflows/ci.yml` builds the site and deploys it to GitHub Pages: on every push to `main`,
 when a package asks for it (a `repository_dispatch` with the type `docs`, sent after a push or a tag), every night
 and by hand. A pull request only builds. `var/git/` and `var/render/` are kept in the Actions cache, so a run renders
-only what changed.
+only what changed. A run that fails, for example on errors in the documentation of a branch, deploys nothing: the
+site stays as it was until the next run succeeds.
 
 A package triggers a build with a token that may dispatch to this repository:
 
