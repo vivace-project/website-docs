@@ -49,7 +49,8 @@
 }
 .picker__menu ul { margin: 0; padding: 0; list-style: none; }
 .picker__menu a { display: block; padding: 7px 10px; border-radius: 8px; color: var(--ink-soft); text-decoration: none; font-size: 15px; }
-.picker__menu a:hover { background: var(--paper); color: var(--ink); }
+/* --line, not --paper: in dark mode --paper is darker than the menu, the hover was all but invisible */
+.picker__menu a:hover, .picker__menu a:focus-visible { background: var(--line); color: var(--ink); }
 .picker__menu a[aria-current] { background: var(--petrol-tint); color: var(--petrol-ink); font-weight: 600; }
 .picker__group { margin: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .picker__group:first-child { margin-top: 2px; }
