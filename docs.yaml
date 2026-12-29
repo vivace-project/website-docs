@@ -7,6 +7,8 @@
 #   - release tags (v1.2.0 or 1.2.0) as "1.2.0",
 # and skips a ref whose "path" has no index.rst (a release from before the
 # documentation moved into the repository). The newest release is "stable".
+# CHANGELOG.md at the root of the repository on main becomes the page
+# "Changelog" of every version.
 #
 # "source" is the git repository bin/render clones, "repository" its web address for
 # the links to the source of a page. The core packages come from their split

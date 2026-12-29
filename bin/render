@@ -13,7 +13,9 @@ declare(strict_types=1);
 /*
  * Renders the documentation of every package and version in docs.yaml with Symfony's docs-builder (the tool behind
  * symfony.com/bundles) into var/render/<package>/<version>/: one .fjson file per page with its HTML and table of
- * contents, plus meta.json with the ref and the commit.
+ * contents, plus meta.json with the ref and the commit. CHANGELOG.md at the root of the repository on main becomes
+ * var/render/<package>/changelog.json, a page in the same form, which bin/assemble adds to every version (see
+ * changelog()).
  *
  * A release tag never changes, so it is rendered once and kept; a branch is rendered again when its commit changed.
  * Versions whose ref is gone (a deleted branch) are removed. docs.local.yaml (not committed) can replace the source of
@@ -30,7 +32,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
+use League\CommonMark\GithubFlavoredMarkdownConverter;
 use Symfony\Component\Yaml\Yaml;
+
 
 $root = dirname(__DIR__);
 $config = Yaml::parseFile($root.'/docs.yaml');
@@ -119,6 +123,17 @@ foreach ($config['packages'] as $name => $package) {
         }
     }
 
+    // The changelog of main for every version: it only grows, and a correction after a release is made on main, so
+    // the newest one is the most complete, also for the documentation of an older release.
+    $changelog = isset($versions['latest']) ? changelog($mirror, $versions['latest'][2], $package['repository']) : null;
+    if (null === $changelog) {
+        @unlink("$target/changelog.json");
+    } else {
+        @mkdir($target, 0777, true);
+        file_put_contents("$target/changelog.json", json_encode($changelog, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+        printf("%-24s %-8s changelog with %d releases\n", $name, 'latest', count($changelog['toc']));
+    }
+
     // versions whose ref is gone
     foreach (glob("$target/*", GLOB_ONLYDIR) ?: [] as $dir) {
         if (!isset($versions[basename($dir)])) {
@@ -154,6 +169,77 @@ function errors(string $text): array
 function count_errors(array $errors): string
 {
     return [] === $errors ? '' : sprintf(', %d %s', count($errors), 1 === count($errors) ? 'error' : 'errors');
+}
+
+/**
+ * CHANGELOG.md at the root of the repository at a commit of main, as a page in the form of the docs-builder's: the
+ * HTML in nested sections with linked headings, and the releases (its second-level headings) as the table of contents.
+ * Raw HTML is dropped, the markers of release:changelog with it; a relative link leads to the file on GitHub. Null
+ * when the commit has no changelog.
+ *
+ * @return array{title: string, toc: list<array<string, mixed>>, body: string}|null
+ */
+function changelog(string $mirror, string $commit, string $repository): ?array
+{
+    $file = "$commit:CHANGELOG.md";
+    exec(sprintf('git --git-dir=%s cat-file -e %s 2>/dev/null', escapeshellarg($mirror), escapeshellarg($file)), $output, $missing);
+    if (0 !== $missing) {
+        return null;
+    }
+
+    // shell_exec, not exec(), which drops the trailing spaces of a line (a line break in Markdown)
+    $markdown = (string) shell_exec(sprintf('git --git-dir=%s show %s', escapeshellarg($mirror), escapeshellarg($file)));
+    $html = (string) (new GithubFlavoredMarkdownConverter(['html_input' => 'strip', 'allow_unsafe_links' => false]))->convert($markdown);
+
+    $html = preg_replace_callback('~ href="([^"]*)"~', static function (array $match) use ($repository): string {
+        $href = html_entity_decode($match[1]);
+        if (!preg_match('~^([a-z][a-z0-9+.-]*:|#)~i', $href)) {
+            $href = sprintf('%s/blob/main/%s', $repository, preg_replace('~^(\./|/)+~', '', $href));
+        }
+
+        return ' href="'.htmlspecialchars($href).'"';
+    }, $html);
+
+    $title = null;
+    $toc = [];
+    $ids = [];
+    $open = [];
+    $body = '';
+    foreach (preg_split('~(<h([1-6])>.*?</h\2>)~s', $html, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [] as $index => $part) {
+        // the parts: text, heading, its level, text, ...
+        if (2 === $index % 3) {
+            continue;
+        }
+        if (0 === $index % 3) {
+            $body .= $part;
+            continue;
+        }
+
+        preg_match('~^<h([1-6])>(.*)</h\1>$~s', $part, $match);
+        $level = (int) $match[1];
+        $text = trim(html_entity_decode(strip_tags($match[2])));
+        $id = trim((string) preg_replace('~[^a-z0-9]+~', '-', strtolower($text)), '-') ?: 'section';
+        $ids[$id] = ($ids[$id] ?? 0) + 1;
+        if ($ids[$id] > 1) {
+            $id .= '-'.($ids[$id] - 1);
+        }
+
+        while ([] !== $open && end($open) >= $level) {
+            array_pop($open);
+            $body .= "</div>\n";
+        }
+        $open[] = $level;
+        $body .= sprintf("<div class=\"section\">\n<h%1\$d id=\"%2\$s\"><a class=\"headerlink\" href=\"#%2\$s\" title=\"Permalink to this headline\">%3\$s</a></h%1\$d>", $level, $id, $match[2]);
+
+        if (1 === $level && null === $title) {
+            $title = $text;
+        } elseif (2 === $level) {
+            $toc[] = ['level' => 1, 'url' => "changelog.html#$id", 'page' => 'changelog', 'fragment' => $id, 'title' => $text, 'children' => []];
+        }
+    }
+    $body .= str_repeat("</div>\n", count($open));
+
+    return ['title' => $title ?? 'Changelog', 'toc' => $toc, 'body' => $body];
 }
 
 /**

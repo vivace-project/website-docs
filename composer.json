@@ -6,6 +6,7 @@
     "homepage": "https://docs.vivace-project.org/",
     "require": {
         "php": ">=8.4",
+        "league/commonmark": "^2.7",
         "symfony-tools/docs-builder": "^1.0",
         "symfony/yaml": "^7.4 || ^8.0"
     },

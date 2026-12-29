@@ -17,9 +17,11 @@ go there; this repository only builds the site.
    directive or a reference to a page that does not exist, are printed below each version. Errors in `main` or a
    maintenance branch fail the build after everything was rendered, so the site is never published from
    documentation that lost content; they are fixed in the package. A release cannot change any more: its errors are
-   only printed.
+   only printed. `CHANGELOG.md` at the root of a repository on `main` becomes a page as well
+   (`var/render/<package>/changelog.json`), from Markdown with [league/commonmark](https://commonmark.thephpleague.com/).
 2. `bin/assemble` turns the rendered pages into Hugo content (`content/`) and writes `data/docs.json` with all
-   packages, versions and pages.
+   packages, versions and pages. The changelog of `main` is the last page of every version, in the group "Releases":
+   it only grows, and a correction after a release is made on `main`.
 3. Hugo builds every page of every version on each run, so the package and version menus of an old release also
    list the versions released after it, and they work without JavaScript. Pagefind adds the search index.
 

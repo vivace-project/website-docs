@@ -35,9 +35,18 @@ exec(sprintf('rm -rf %s', escapeshellarg("$root/content")));
 $data = ['groups' => array_map(static fn (string $key, string $label): array => ['key' => $key, 'label' => $label], array_keys($config['groups']), $config['groups']), 'packages' => []];
 
 foreach ($config['packages'] as $name => $package) {
+    // the changelog of main (bin/render), a page of every version that has none of that name in its documentation
+    $changelog = is_file("$root/var/render/$name/changelog.json")
+        ? json_decode((string) file_get_contents("$root/var/render/$name/changelog.json"), true, flags: JSON_THROW_ON_ERROR)
+        : null;
+
     $versions = [];
     foreach (glob("$root/var/render/$name/*/meta.json") ?: [] as $file) {
         $meta = json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
+        $meta['changelog'] = null !== $changelog && !in_array('changelog', $meta['pages'], true) ? 'changelog' : null;
+        if (null !== $meta['changelog']) {
+            $meta['pages'][] = 'changelog';
+        }
         $versions[$meta['version']] = $meta;
     }
     if ([] === $versions) {
@@ -70,7 +79,9 @@ foreach ($config['packages'] as $name => $package) {
     foreach ($versions as $version => $meta) {
         $pages = [];
         foreach ($meta['pages'] as $page) {
-            $json = json_decode((string) file_get_contents("$root/var/render/$name/$version/pages/$page.json"), true, flags: JSON_THROW_ON_ERROR);
+            $json = $page === $meta['changelog']
+                ? $changelog
+                : json_decode((string) file_get_contents("$root/var/render/$name/$version/pages/$page.json"), true, flags: JSON_THROW_ON_ERROR);
             $pages[$page] = ['title' => clean($json['title'] ?? $page), 'json' => $json];
         }
 
@@ -85,12 +96,13 @@ foreach ($config['packages'] as $name => $package) {
             'ref' => $meta['ref'],
             'commit' => $meta['commit'],
             'pages' => array_map(static fn (array $page): string => $page['title'], $pages),
-            'sections' => $sections = sections($pages),
+            'sections' => $sections = sections($pages, $meta['changelog']),
             'nav' => array_merge(...array_column($sections, 'pages')),
         ];
 
         foreach ($pages as $page => ['title' => $title, 'json' => $json]) {
             $url = "/$name/$version/$page.html";
+            $isChangelog = $page === $meta['changelog'];
             $front = [
                 'title' => $title,
                 'type' => 'docs',
@@ -99,8 +111,11 @@ foreach ($config['packages'] as $name => $package) {
                 'version' => $version,
                 'page' => $page,
                 'toc' => toc($json['toc'] ?? []),
-                'source' => sprintf('%s/blob/%s/%s/%s.rst', $package['repository'], $meta['ref'], $package['path'], $page),
-                'editable' => 'branch' === $meta['kind'],
+                'source' => $isChangelog
+                    ? sprintf('%s/blob/main/CHANGELOG.md', $package['repository'])
+                    : sprintf('%s/blob/%s/%s/%s.rst', $package['repository'], $meta['ref'], $package['path'], $page),
+                // the changelog is written on a release, not edited
+                'editable' => 'branch' === $meta['kind'] && !$isChangelog,
             ];
             if ($version === $stable) {
                 // /<package>/stable/... always shows the newest release
@@ -136,16 +151,17 @@ printf("%d packages, %d versions\n", count($data['packages']), array_sum(array_m
 
 /**
  * The pages of the sidebar in the order and the groups of the "Table of Contents" of the index: its sub-headings
- * become the groups. The index comes first, pages it does not list come last.
+ * become the groups. The index comes first, pages it does not list come next, the changelog (from CHANGELOG.md) last,
+ * in a group of its own.
  *
  * @param array<string, array{title: string, json: array<string, mixed>}> $pages
  *
  * @return list<array{title: string, pages: list<array{page: string, title: string}>}>
  */
-function sections(array $pages): array
+function sections(array $pages, ?string $changelog): array
 {
     $sections = [['title' => '', 'pages' => ['index']]];
-    $listed = ['index'];
+    $listed = null === $changelog ? ['index'] : ['index', $changelog];
     $body = $pages['index']['json']['body'] ?? '';
     if (false !== $start = strpos($body, 'id="table-of-contents"')) {
         $end = strpos($body, '<h2', $start);
@@ -168,6 +184,9 @@ function sections(array $pages): array
         } else {
             $sections[] = ['title' => 'More', 'pages' => $rest];
         }
+    }
+    if (null !== $changelog) {
+        $sections[] = ['title' => 'Releases', 'pages' => [$changelog]];
     }
 
     return array_values(array_map(
